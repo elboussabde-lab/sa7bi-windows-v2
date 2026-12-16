@@ -1,0 +1,40 @@
+name: Build sa7bi Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Build EXE
+        shell: bash
+        run: |
+          python -m PyInstaller --clean --noconfirm sa7bi.spec
+          mkdir -p release
+          cp dist/sa7bi.exe release/sa7bi.exe
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        run: iscc installer.iss
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sa7bi-windows-v2
+          path: |
+            release/sa7bi.exe
+            release/sa7bi-Setup.exe

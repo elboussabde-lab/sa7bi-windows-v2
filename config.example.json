@@ -1,0 +1,26 @@
+{
+  "provider": "gemini",
+  "api_keys": {
+    "gemini": "",
+    "claude": "",
+    "openai": ""
+  },
+  "models": {
+    "gemini": "gemini-2.5-flash",
+    "claude": "claude-sonnet-4-20250514",
+    "openai": "gpt-4o-mini",
+    "ollama": "qwen2.5:7b"
+  },
+  "ollama_url": "http://localhost:11434",
+  "voice": {
+    "enabled": true,
+    "stt_language": "ar-MA",
+    "tts_voice": "ar-MA-JamalNeural",
+    "use_offline_tts": false
+  },
+  "behavior": {
+    "autonomous_wander": true,
+    "always_on_top": true,
+    "confirm_sensitive_actions": true
+  }
+}
