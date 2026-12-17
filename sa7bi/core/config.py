@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 DEFAULT_CONFIG: Dict[str, Any] = {
+    "language": "en",  # en (default), ar, zh
     "provider": "gemini",
     "api_keys": {
         "gemini": "",
@@ -21,7 +22,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "level": "ask_before_action",  # read_only, ask_before_action, auto_low_risk
     },
     "appearance": {
-        "scale": 1.0,
+        "scale": 0.8,
         "body_color": "#F0F2F5",
         "hat_style": "fez",
         "hat_color": "#C8202A",

@@ -1,13 +1,22 @@
 import asyncio
+import io
 import os
 import tempfile
 import threading
+import wave
 from PyQt6.QtCore import QObject, pyqtSignal
 
 try:
     import speech_recognition as sr
 except ImportError:
     sr = None
+
+try:
+    import sounddevice as sd
+    import numpy as np
+except ImportError:
+    sd = None
+    np = None
 
 try:
     import edge_tts
@@ -25,7 +34,6 @@ except ImportError:
     pygame = None
 
 
-# 10 curated distinct voice personas
 VOICE_PERSONAS = {
     "moroccan_friend": {
         "label": "1. رفيق مغربي (جمال - دافئ وطبيعي)",
@@ -125,6 +133,37 @@ class VoiceManager(QObject):
     def listen_once_async(self) -> None:
         threading.Thread(target=self._listen_worker, daemon=True).start()
 
+    def _record_with_sounddevice(self, sample_rate: int = 16000, max_seconds: float = 6.5) -> bytes:
+        """يسجل الصوت عبر sounddevice بدون الحاجة لـ PyAudio ويتوقف تلقائياً عند الصمت."""
+        chunk_sec = 0.25
+        chunk_frames = int(sample_rate * chunk_sec)
+        max_chunks = int(max_seconds / chunk_sec)
+        frames = []
+        heard_speech = False
+        silent_chunks = 0
+
+        with sd.InputStream(samplerate=sample_rate, channels=1, dtype="int16") as stream:
+            for _ in range(max_chunks):
+                data, _ = stream.read(chunk_frames)
+                frames.append(data.copy())
+                energy = float(np.abs(data).mean())
+                if energy > 380.0:
+                    heard_speech = True
+                    silent_chunks = 0
+                elif heard_speech:
+                    silent_chunks += 1
+                    if silent_chunks >= 6:  # ~1.5s of silence after speech
+                        break
+
+        pcm = np.concatenate(frames, axis=0)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm.tobytes())
+        return buf.getvalue()
+
     def _listen_worker(self) -> None:
         if sr is None:
             self.listening_error.emit("مكتبة SpeechRecognition غير مثبتة.")
@@ -133,11 +172,19 @@ class VoiceManager(QObject):
         recognizer = sr.Recognizer()
         lang = self.cfg.get("voice", "stt_language", default="ar-MA")
         try:
-            with sr.Microphone() as source:
-                recognizer.adjust_for_ambient_noise(source, duration=0.4)
-                audio = recognizer.listen(source, timeout=6, phrase_time_limit=14)
+            if sd is not None and np is not None:
+                wav_bytes = self._record_with_sounddevice()
+                with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
+                    audio = recognizer.record(source)
+            else:
+                with sr.Microphone() as source:
+                    recognizer.adjust_for_ambient_noise(source, duration=0.4)
+                    audio = recognizer.listen(source, timeout=6, phrase_time_limit=12)
+
             text = recognizer.recognize_google(audio, language=lang)
             self.listening_finished.emit(text)
+        except sr.UnknownValueError:
+            self.listening_error.emit("لم أسمع كلاماً واضحاً، حاول التحدث بصوت أوضح.")
         except Exception as e:
             self.listening_error.emit(f"تعذر التقاط الصوت: {e}")
 
@@ -155,7 +202,6 @@ class VoiceManager(QObject):
         clean = (text or "").strip()
         if not clean:
             return
-        # Keep spoken audio concise if response is very long
         spoken = clean[:650]
         threading.Thread(target=self._speak_worker, args=(spoken,), daemon=True).start()
 
