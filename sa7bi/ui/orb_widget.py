@@ -66,7 +66,7 @@ class Sa7biOrbWidget(QWidget):
         self.timer.start(16)
 
     def refresh_appearance(self) -> None:
-        scale = float(self.cfg.get("appearance", "scale", default=1.0))
+        scale = float(self.cfg.get("appearance", "scale", default=0.8))
         scale = max(0.55, min(1.5, scale))
         self.setFixedSize(int(200 * scale), int(265 * scale))
         self.update()
@@ -211,7 +211,7 @@ class Sa7biOrbWidget(QWidget):
         self.update()
 
     def _update_mouse_dodge(self, dx: float, dy: float, dist: float) -> None:
-        scale = float(self.cfg.get("appearance", "scale", default=1.0))
+        scale = float(self.cfg.get("appearance", "scale", default=0.8))
         dodge_radius = 105.0 * max(0.75, scale)
         if dist < dodge_radius:
             push_strength = ((dodge_radius - dist) / dodge_radius) * 14.0 + 4.5
