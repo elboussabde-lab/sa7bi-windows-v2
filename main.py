@@ -1,3 +1,4 @@
+from sa7bi.core.i18n import tr
 import sys
 import threading
 from PyQt6.QtCore import QObject, pyqtSignal
@@ -101,6 +102,7 @@ class Sa7biController(QObject):
         self.dock.quick_clipboard_requested.connect(self.show_recent_clipboard)
         self.dock.quick_privacy_requested.connect(self.open_privacy_center)
         self.dock.stop_requested.connect(self.stop_current_action)
+        self.dock.clear_chat_requested.connect(self.clear_chat_history)
 
         # Voice signals
         self.voice.listening_started.connect(self._on_listen_start)
@@ -117,7 +119,7 @@ class Sa7biController(QObject):
 
         self.dock.append_message(
             "sa7bi",
-            "أهلاً بك! اضغط Alt+Space في أي وقت للوصول السريع (Quick Ask)، أو Ctrl+Alt+S لتلخيص/ترجمة النص المحدد من أي تطبيق. كل إجراء حساس يعرض لك معاينة وموافقة واضحة قبل التنفيذ.",
+            tr(self.cfg.get("language", default="en"), "welcome"),
             is_user=False,
         )
 
@@ -144,18 +146,18 @@ class Sa7biController(QObject):
 
     def _build_tray_menu(self) -> None:
         menu = QMenu()
-        menu.addAction("⚡ وصول سريع (Alt+Space)").triggered.connect(lambda: self.launcher.open_centered(""))
-        menu.addAction("💬 فتح / إخفاء المحادثة").triggered.connect(self.toggle_dock)
-        menu.addAction("🎤 تحدث معي الآن").triggered.connect(self.start_voice_input)
-        menu.addAction("✅ المهام والذاكرة والسجل").triggered.connect(self.open_privacy_center)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_quick")).triggered.connect(lambda: self.launcher.open_centered(""))
+        menu.addAction(tr(self.cfg.get("language", default="en"), "menu_chat")).triggered.connect(self.toggle_dock)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "menu_voice")).triggered.connect(self.start_voice_input)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_tasks")).triggered.connect(self.open_privacy_center)
         menu.addSeparator()
-        menu.addAction("👤 إظهار / إخفاء الشخصية العائمة").triggered.connect(self._toggle_character)
-        menu.addAction("🔕 وضع لا تزعجني (صمت + ثبات)").triggered.connect(self._toggle_dnd)
-        menu.addAction("🏃 تفعيل / إيقاف الابتعاد عن الماوس").triggered.connect(self._toggle_dodge)
-        menu.addAction("👻 تفعيل / إيقاف تخطي النقر").triggered.connect(self._toggle_click_through)
-        menu.addAction("⚙ الإعدادات والمظهر").triggered.connect(self.open_settings)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_char")).triggered.connect(self._toggle_character)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_dnd")).triggered.connect(self._toggle_dnd)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_dodge")).triggered.connect(self._toggle_dodge)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "tray_click")).triggered.connect(self._toggle_click_through)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "menu_settings")).triggered.connect(self.open_settings)
         menu.addSeparator()
-        menu.addAction("❌ إغلاق sa7bi").triggered.connect(self._quit_cleanly)
+        menu.addAction(tr(self.cfg.get("language", default="en"), "menu_quit")).triggered.connect(self._quit_cleanly)
         self.tray.setContextMenu(menu)
 
     def _on_tray_activated(self, reason) -> None:
@@ -183,12 +185,16 @@ class Sa7biController(QObject):
         cur = self.cfg.get("behavior", "click_through", default=False)
         self.orb.set_click_through(not cur)
 
+    def clear_chat_history(self) -> None:
+        self.history.clear()
+        self.dock.append_message("sa7bi", tr(self.cfg.get("language", default="en"), "chat_cleared"), is_user=False)
+
     def stop_current_action(self) -> None:
         self._req_seq += 1
         self.voice.stop_speaking()
         self.orb.set_emotion("neutral")
         self.dock.refresh_provider_rings(self.router.usage_counts)
-        self.dock.append_message("النظام", "⏹ تم إيقاف الطلب والصوت فوراً.", is_user=False)
+        self.dock.append_message("sa7bi", tr(self.cfg.get("language", default="en"), "stopped"), is_user=False)
         self.memory.log_action("stop", "user_cancel", "محلي", "تم الإيقاف", "أوقف المستخدم الإجراء الحالي")
 
     def toggle_dock(self) -> None:
@@ -201,11 +207,14 @@ class Sa7biController(QObject):
 
     def open_settings(self) -> None:
         dlg = SettingsDialog(self.cfg, None)
+        dlg.appearance_preview_changed.connect(self.orb.refresh_appearance)
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
         if dlg.exec():
             self.orb.refresh_appearance()
+            self.dock.apply_language()
+            self._build_tray_menu()
             self.dock.refresh_provider_rings(self.router.usage_counts)
             self.orb.set_emotion("happy")
 

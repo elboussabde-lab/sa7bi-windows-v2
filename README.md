@@ -24,14 +24,3 @@
 1. ثبّت [Ollama](https://ollama.com/) على الويندوز.
 2. نفّذ في موجه الأوامر: `ollama pull qwen2.5:7b`
 3. من إعدادات **sa7bi** اختر المزود `ollama` وفعّل خيار الصوت المحلي.
-
-## بناء نسخة Windows قابلة للتثبيت
-
-يمكن بناء `sa7bi.exe` و`sa7bi-Setup.exe` تلقائيًا من GitHub Actions عبر تشغيل Workflow باسم **Build sa7bi Windows EXE**. كما يمكن البناء محليًا على Windows بعد تثبيت Python 3.11 وInno Setup 6 عبر:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\build_windows.ps1
-```
-
-لا تُضمّن مفاتيح API أو `credentials.json` داخل البرنامج أو المستودع. تحفظ إعدادات المستخدم في `%APPDATA%\sa7bi`.
