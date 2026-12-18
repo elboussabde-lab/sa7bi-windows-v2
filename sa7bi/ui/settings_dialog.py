@@ -27,6 +27,7 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.cfg = config_manager
         self._initial_appearance = copy.deepcopy(self.cfg.get("appearance", default={}))
+        self._initial_mode = self.cfg.get("behavior", "display_mode", default="free")
 
         self.setWindowFlags(
             Qt.WindowType.Dialog
@@ -195,6 +196,22 @@ class SettingsDialog(QDialog):
         tab_skills = QWidget()
         sk_form = QFormLayout(tab_skills)
 
+        self.mode_combo = QComboBox()
+        self._modes = [
+            (tr(self._lang, "mode_free"), "free"),
+            (tr(self._lang, "mode_menubar"), "menubar"),
+            (tr(self._lang, "mode_pinned"), "pinned"),
+        ]
+        for lbl, code in self._modes:
+            self.mode_combo.addItem(lbl, code)
+        cur_mode = self.cfg.get("behavior", "display_mode", default="free")
+        for i, (_, code) in enumerate(self._modes):
+            if code == cur_mode:
+                self.mode_combo.setCurrentIndex(i)
+                break
+        self.mode_combo.currentIndexChanged.connect(self._apply_live_preview)
+        sk_form.addRow(tr(self._lang, "lbl_mode"), self.mode_combo)
+
         self.profile_combo = QComboBox()
         self._profiles = [
             ("عام / رفيق يومي", "general"),
@@ -268,16 +285,20 @@ class SettingsDialog(QDialog):
         app_cfg["hat_style"] = self.hat_combo.currentData()
         app_cfg["hat_color"] = self._hat_color
         app_cfg["glasses"] = self.glasses_combo.currentData()
+        if hasattr(self, "mode_combo"):
+            self.cfg.data.setdefault("behavior", {})["display_mode"] = self.mode_combo.currentData()
         self.appearance_preview_changed.emit()
 
     def _cancel(self) -> None:
         self.cfg.data["appearance"] = copy.deepcopy(self._initial_appearance)
+        self.cfg.data.setdefault("behavior", {})["display_mode"] = self._initial_mode
         self.appearance_preview_changed.emit()
         self.reject()
 
     def closeEvent(self, event) -> None:
         if self.result() != QDialog.DialogCode.Accepted:
             self.cfg.data["appearance"] = copy.deepcopy(self._initial_appearance)
+            self.cfg.data.setdefault("behavior", {})["display_mode"] = self._initial_mode
             self.appearance_preview_changed.emit()
         super().closeEvent(event)
 
@@ -350,6 +371,7 @@ class SettingsDialog(QDialog):
         self.cfg.set(self.perm_combo.currentData(), "permissions", "level")
         self.cfg.set(self.clip_chk.isChecked(), "skills", "clipboard_memory")
         self.cfg.set(self.learn_chk.isChecked(), "skills", "companion_learning")
+        self.cfg.set(self.mode_combo.currentData(), "behavior", "display_mode")
         self.cfg.set(self.wander_chk.isChecked(), "behavior", "autonomous_wander")
         self.cfg.set(self.dodge_chk.isChecked(), "behavior", "dodge_mouse")
         self.accept()

@@ -66,9 +66,16 @@ class Sa7biOrbWidget(QWidget):
         self.timer.start(16)
 
     def refresh_appearance(self) -> None:
+        mode = self.cfg.get("behavior", "display_mode", default="free")
         scale = float(self.cfg.get("appearance", "scale", default=0.8))
         scale = max(0.55, min(1.5, scale))
-        self.setFixedSize(int(200 * scale), int(265 * scale))
+        if mode == "menubar":
+            # Compact Dynamic-Notch pill docked cleanly at the top menu bar
+            self.setFixedSize(int(170 * max(0.75, min(1.15, scale))), int(106 * max(0.75, min(1.15, scale))))
+            screen = QApplication.primaryScreen().availableGeometry()
+            self.move(screen.center().x() - self.width() // 2, screen.top())
+        else:
+            self.setFixedSize(int(200 * scale), int(265 * scale))
         self.update()
 
     def _apply_window_flags(self) -> None:
@@ -178,35 +185,56 @@ class Sa7biOrbWidget(QWidget):
         else:
             self.talk_open *= 0.8
 
+        mode = self.cfg.get("behavior", "display_mode", default="free")
         dodge_enabled = self.cfg.get("behavior", "dodge_mouse", default=True)
         alt_held = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.AltModifier)
-        if dodge_enabled and self._drag_pos is None and not alt_held:
-            self._update_mouse_dodge(dx, dy, dist)
 
-        if self._command_target is not None and self._drag_pos is None:
-            cur = self.pos()
-            cdx = self._command_target.x() - cur.x()
-            cdy = self._command_target.y() - cur.y()
-            cdist = math.hypot(cdx, cdy)
-            if cdist < 6:
-                self.move(self._command_target)
-                self._command_target = None
-                self._wander_pause = 8.0
-                self.set_emotion("happy")
-            else:
-                step = min(cdist, max(5.5, cdist * 0.14))
-                self.move(int(cur.x() + (cdx / cdist) * step), int(cur.y() + (cdy / cdist) * step))
-        elif abs(self._dodge_velocity_x) > 0.2 or abs(self._dodge_velocity_y) > 0.2:
+        if mode == "menubar":
+            # Docked at top menu bar: slides smoothly LEFT or RIGHT away from mouse so browser tabs/buttons are never blocked!
             screen = QApplication.primaryScreen().availableGeometry()
-            nx = int(self.x() + self._dodge_velocity_x)
-            ny = int(self.y() + self._dodge_velocity_y)
-            nx = max(screen.left() + 10, min(screen.right() - self.width() - 10, nx))
-            ny = max(screen.top() + 10, min(screen.bottom() - self.height() - 10, ny))
-            self.move(nx, ny)
-            self._dodge_velocity_x *= 0.86
-            self._dodge_velocity_y *= 0.86
-        elif self.cfg.get("behavior", "autonomous_wander", default=True) and self._drag_pos is None:
-            self._update_wander(dt)
+            home_x = screen.center().x() - self.width() // 2
+            target_x = home_x
+            if dodge_enabled and not alt_held and self._drag_pos is None:
+                # If cursor is near top bar and close horizontally, slide cleanly out of the way
+                if cursor_pos.y() < screen.top() + self.height() + 55:
+                    horiz_dist = cursor_pos.x() - (self.x() + self.width() // 2)
+                    if abs(horiz_dist) < self.width() * 0.85:
+                        shift = self.width() + 70
+                        if cursor_pos.x() >= screen.center().x():
+                            target_x = max(screen.left() + 20, cursor_pos.x() - shift - self.width() // 2)
+                        else:
+                            target_x = min(screen.right() - self.width() - 20, cursor_pos.x() + shift - self.width() // 2)
+            if self._drag_pos is None:
+                nx = int(self.x() + (target_x - self.x()) * 0.22)
+                self.move(nx, screen.top())
+        else:
+            if dodge_enabled and self._drag_pos is None and not alt_held and mode != "pinned":
+                self._update_mouse_dodge(dx, dy, dist)
+
+            if self._command_target is not None and self._drag_pos is None:
+                cur = self.pos()
+                cdx = self._command_target.x() - cur.x()
+                cdy = self._command_target.y() - cur.y()
+                cdist = math.hypot(cdx, cdy)
+                if cdist < 6:
+                    self.move(self._command_target)
+                    self._command_target = None
+                    self._wander_pause = 8.0
+                    self.set_emotion("happy")
+                else:
+                    step = min(cdist, max(5.5, cdist * 0.14))
+                    self.move(int(cur.x() + (cdx / cdist) * step), int(cur.y() + (cdy / cdist) * step))
+            elif abs(self._dodge_velocity_x) > 0.2 or abs(self._dodge_velocity_y) > 0.2:
+                screen = QApplication.primaryScreen().availableGeometry()
+                nx = int(self.x() + self._dodge_velocity_x)
+                ny = int(self.y() + self._dodge_velocity_y)
+                nx = max(screen.left() + 10, min(screen.right() - self.width() - 10, nx))
+                ny = max(screen.top() + 10, min(screen.bottom() - self.height() - 10, ny))
+                self.move(nx, ny)
+                self._dodge_velocity_x *= 0.86
+                self._dodge_velocity_y *= 0.86
+            elif mode == "free" and self.cfg.get("behavior", "autonomous_wander", default=True) and self._drag_pos is None:
+                self._update_wander(dt)
 
         self.update()
 
@@ -263,6 +291,11 @@ class Sa7biOrbWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        mode = self.cfg.get("behavior", "display_mode", default="free")
+        if mode == "menubar":
+            self._paint_menubar_notch(p)
+            return
 
         # Scale entire virtual 200x265 canvas cleanly
         sx = self.width() / 200.0
@@ -335,6 +368,55 @@ class Sa7biOrbWidget(QWidget):
 
         # 6. Sleek matte-black "sa7bi" pill badge
         self._draw_badge(p, cx, 222.0)
+
+    def _paint_menubar_notch(self, p: QPainter) -> None:
+        """يرسم sa7bi مثبتاً بأناقة في الشريط العلوي (Dynamic Notch) مع حركة عيونه وفمه وقبعته."""
+        p.scale(self.width() / 170.0, self.height() / 106.0)
+        cx = 85.0
+
+        # Sleek dark Dynamic-Island notch backing descending smoothly from top edge
+        notch = QPainterPath()
+        notch.moveTo(14.0, 0.0)
+        notch.lineTo(156.0, 0.0)
+        notch.quadTo(152.0, 62.0, 126.0, 62.0)
+        notch.lineTo(44.0, 62.0)
+        notch.quadTo(18.0, 62.0, 14.0, 0.0)
+        notch.closeSubpath()
+        p.setBrush(QColor(12, 12, 16, 238))
+        p.setPen(QPen(QColor(255, 255, 255, 38), 1.2))
+        p.drawPath(notch)
+
+        # Mini animated sa7bi orb peeking down from the notch
+        bob = math.sin(self.time_sec * 2.5) * 2.5
+        shake_x = math.sin(self.time_sec * 38.0) * 1.6 if self.emotion == "angry" else 0.0
+        cy = 56.0 + bob
+        radius = 35.0
+
+        base_col = QColor(self.cfg.get("appearance", "body_color", default="#F0F2F5"))
+        if not base_col.isValid():
+            base_col = QColor("#F0F2F5")
+
+        grad = QRadialGradient(QPointF(cx + shake_x - 11.0, cy - 12.0), radius * 1.45)
+        grad.setColorAt(0.0, base_col.lighter(112))
+        grad.setColorAt(0.55, base_col)
+        grad.setColorAt(1.0, base_col.darker(142))
+        p.setBrush(QBrush(grad))
+        p.setPen(QPen(QColor(255, 255, 255, 130), 1.0))
+        p.drawEllipse(QPointF(cx + shake_x, cy), radius, radius)
+
+        # Scale down facial features cleanly to fit the compact notch orb
+        p.save()
+        p.translate(cx + shake_x, cy)
+        p.scale(0.57, 0.57)
+        fcx = self.gaze_x * 11.0
+        fcy = self.gaze_y * 7.5
+        is_dark = base_col.lightness() < 110
+        feat_col = QColor(245, 247, 250) if is_dark else QColor(18, 18, 22)
+        self._draw_eyes(p, fcx, fcy, feat_col, base_col)
+        self._draw_mouth(p, fcx, fcy, feat_col)
+        self._draw_glasses(p, fcx, fcy)
+        self._draw_hat(p, 0.0, 0.0, 62.0)
+        p.restore()
 
     def _draw_hat(self, p: QPainter, cx: float, cy: float, radius: float) -> None:
         style = self.cfg.get("appearance", "hat_style", default="fez")
