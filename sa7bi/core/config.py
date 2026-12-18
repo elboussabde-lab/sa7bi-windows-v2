@@ -40,6 +40,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "companion_learning": True,
     },
     "behavior": {
+        "display_mode": "free",  # free, menubar, pinned
         "autonomous_wander": True,
         "dodge_mouse": True,
         "click_through": False,
